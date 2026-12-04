@@ -146,6 +146,15 @@ http.createServer(async (req, res) => {
     if (r.image) { res.writeHead(200, { 'content-type': 'image/jpeg', 'x-caption': encodeURIComponent((r.caption || '').slice(0, 300)) }); return res.end(r.image); }
     return json(r.status, r.body);
   }
+  if (u.pathname === '/read' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    let j; try { j = JSON.parse(body); } catch { return json(400, { error: 'bad json' }); }
+    let t; try { t = new URL(String(j.url || '')); } catch { return json(400, { error: 'bad url' }); }
+    if (!/^https?:$/.test(t.protocol)) return json(400, { error: 'bad url' });
+    const h = { accept: 'text/plain', 'x-timeout': '20' }; if (j.key) h.authorization = 'Bearer ' + String(j.key).slice(0, 200);
+    try { const r = await fetch('https://r.jina.ai/' + t.href, { headers: h, signal: AbortSignal.timeout(28000) }); const txt = await r.text(); res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8' }); return res.end(txt.slice(0, 400000)); }
+    catch (e) { return json(504, { error: 'read failed' }); }
+  }
   json(404, { error: 'not found' });
 }).listen(PORT, () => log('listening', PORT));
 
