@@ -122,6 +122,16 @@ http.createServer(async (req, res) => {
   if (u.pathname === '/health') return json(200, { ok: true, connected: open, session: rows > 0 || fs.existsSync(AUTH_DIR + '/creds.json') });
   const auth = (req.headers.authorization || '') === 'Bearer ' + API_KEY && API_KEY;
   if (!auth) return json(401, { error: 'unauthorized' });
+  if (u.pathname === '/import' && req.method === 'POST') {
+    if (state.creds.registered) return json(409, { error: 'already registered' });
+    let body = ''; for await (const c of req) body += c;
+    const files = JSON.parse(body); let n = 0;
+    for (const [name, data] of Object.entries(files)) {
+      if (!/^[\w.-]+$/.test(name)) continue;
+      await pool.query('insert into metaimg_auth(name,data,updated) values($1,$2,now()) on conflict(name) do update set data=excluded.data, updated=now()', [name, data]); n++;
+    }
+    json(200, { imported: n, restarting: true }); setTimeout(() => process.exit(0), 500); return;
+  }
   if (u.pathname === '/pair' && req.method === 'POST') {
     let body = ''; for await (const c of req) body += c;
     const { phone, code } = JSON.parse(body || '{}');
